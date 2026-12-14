@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private fun sub() = if (dark) Color.rgb(170,170,180) else Color.rgb(96,104,118)
     private fun btnBg() = if (dark) Color.rgb(52,52,64) else Color.rgb(220,227,238)
     private lateinit var root: LinearLayout
+    private lateinit var previewView: TextView
     private var slots = mutableListOf<Slot>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,7 +43,20 @@ class MainActivity : Activity() {
             setPadding(48, statusH + 48, 48, 96)
         }
         scroll.addView(root)
-        setContentView(scroll)
+        val frame = android.widget.FrameLayout(this)
+        frame.addView(scroll)
+        previewView = TextView(this).apply {
+            text = "觸發\n區域"; textSize = 12f; setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(Color.argb(150, 0, 122, 255))
+                setStroke(dp(2), Color.argb(255, 0, 122, 255))
+            }
+        }
+        frame.addView(previewView)
+        setContentView(frame)
+        updatePreviewSize()
         render()
     }
 
@@ -108,12 +122,20 @@ class MainActivity : Activity() {
         if (Prefs.enabled(this)) startForegroundService(Intent(this, PieService::class.java))
     }
 
-    private fun showPreview() {
-        if (!android.provider.Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "未授權懸浮窗", Toast.LENGTH_SHORT).show(); return
-        }
-        startForegroundService(Intent(this, PieService::class.java).putExtra("preview", true))
-        previewHide?.let { handler.removeCallbacks(it) } // 持續顯示，唔限時
+    // 預覽畫喺設定 App 自己個畫面入面，物理上唔可能顯示喺其他 App
+    private fun showPreview() { updatePreviewSize() }
+
+    private fun updatePreviewSize() {
+        if (!::previewView.isInitialized) return
+        val corner = Prefs.corner(this)
+        val lp = android.widget.FrameLayout.LayoutParams(
+            dp(Prefs.zoneWidth(this)), dp(Prefs.zoneHeight(this)))
+        lp.gravity = Gravity.BOTTOM or if (corner == "left") Gravity.START else Gravity.END
+        previewView.layoutParams = lp
+        previewView.visibility = android.view.View.VISIBLE
+        // 確保服務嗰邊嘅舊預覽熄咗
+        sendBroadcast(Intent("com.joashliu.cornerswipe.PREVIEW")
+            .setPackage(packageName).putExtra("preview", false))
     }
 
     private fun render() {
@@ -201,8 +223,8 @@ class MainActivity : Activity() {
                     }.show()
             }
         })
-        cardBox.addView(sliderRow("感應區闊度", 16, 72, Prefs.zoneWidth(this), "dp") { Prefs.setZoneWidth(this, it) })
-        cardBox.addView(sliderRow("感應區高度", 80, 360, Prefs.zoneHeight(this), "dp") { Prefs.setZoneHeight(this, it) })
+        cardBox.addView(sliderRow("感應區闊度", 16, 72, Prefs.zoneWidth(this), "dp") { Prefs.setZoneWidth(this, it); updatePreviewSize() })
+        cardBox.addView(sliderRow("感應區高度", 80, 360, Prefs.zoneHeight(this), "dp") { Prefs.setZoneHeight(this, it); updatePreviewSize() })
         cardBox.addView(sliderRow("斜滑寬容度", 10, 70, Prefs.angleTolerance(this), "%") { Prefs.setAngleTolerance(this, it) })
         cardBox.addView(sliderRow("Pie 半徑", 120, 240, Prefs.pieRadius(this), "dp") { Prefs.setPieRadius(this, it) })
         cardBox.addView(sliderRow("圓圈大細", 24, 48, Prefs.circleSize(this), "dp") { Prefs.setCircleSize(this, it) })
