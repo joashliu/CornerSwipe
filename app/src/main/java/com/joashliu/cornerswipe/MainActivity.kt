@@ -22,13 +22,19 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 
 class MainActivity : Activity() {
+    private var dark = true
+    private fun bg() = if (dark) Color.rgb(18,18,22) else Color.rgb(232,236,242)
+    private fun cardBg() = if (dark) Color.rgb(32,32,40) else Color.rgb(248,250,252)
+    private fun fg() = if (dark) Color.WHITE else Color.rgb(24,28,36)
+    private fun sub() = if (dark) Color.rgb(170,170,180) else Color.rgb(96,104,118)
+    private fun btnBg() = if (dark) Color.rgb(52,52,64) else Color.rgb(220,227,238)
     private lateinit var root: LinearLayout
     private var slots = mutableListOf<Slot>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         slots = Prefs.slots(this)
-        val scroll = ScrollView(this).apply { setBackgroundColor(Color.rgb(18,18,22)) }
+        val scroll = ScrollView(this).apply { setBackgroundColor(bg()) }
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 64, 48, 64)
@@ -43,21 +49,21 @@ class MainActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun title(text: String, size: Float = 26f) = TextView(this).apply {
-        this.text = text; textSize = size; setTextColor(Color.WHITE); isFakeBoldTextSafe()
+        this.text = text; textSize = size; setTextColor(fg()); isFakeBoldTextSafe()
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
     }
 
     private fun TextView.isFakeBoldTextSafe() { paint.isFakeBoldText = true }
 
     private fun note(text: String) = TextView(this).apply {
-        this.text = text; textSize = 14f; setTextColor(Color.rgb(170,170,180))
+        this.text = text; textSize = 14f; setTextColor(sub())
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }
     }
 
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         background = GradientDrawable().apply {
-            cornerRadius = dp(20).toFloat(); setColor(Color.rgb(32,32,40))
+            cornerRadius = dp(20).toFloat(); setColor(cardBg())
         }
         setPadding(dp(18), dp(16), dp(18), dp(16))
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) }
@@ -68,7 +74,7 @@ class MainActivity : Activity() {
         setTextColor(Color.WHITE)
         background = GradientDrawable().apply {
             cornerRadius = dp(14).toFloat()
-            setColor(if (primary) Color.rgb(0,122,255) else Color.rgb(52,52,64))
+            setColor(if (primary) Color.rgb(0,122,255) else btnBg())
         }
         layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) }
     }
@@ -77,7 +83,7 @@ class MainActivity : Activity() {
                           onChange: (Int) -> Unit): LinearLayout {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val tv = TextView(this).apply {
-            text = "$label：$value$unit"; textSize = 15f; setTextColor(Color.WHITE)
+            text = "$label：$value$unit"; textSize = 15f; setTextColor(fg())
         }
         box.addView(tv)
         box.addView(SeekBar(this).apply {
@@ -87,17 +93,39 @@ class MainActivity : Activity() {
                     tv.text = "$label：${p + min}$unit"; onChange(p + min)
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) {}
-                override fun onStopTrackingTouch(sb: SeekBar?) { restartService() }
+                override fun onStopTrackingTouch(sb: SeekBar?) { restartService(); showPreview() }
             })
         })
         return box
     }
 
+    private var previewHide: Runnable? = null
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
     private fun restartService() {
         if (Prefs.enabled(this)) startForegroundService(Intent(this, PieService::class.java))
     }
 
+    private fun showPreview() {
+        if (!Prefs.enabled(this)) return
+        startForegroundService(Intent(this, PieService::class.java).putExtra("preview", true))
+        previewHide?.let { handler.removeCallbacks(it) }
+        val r = Runnable {
+            startForegroundService(Intent(this, PieService::class.java).putExtra("preview", false))
+        }
+        previewHide = r
+        handler.postDelayed(r, 3000)
+    }
+
     private fun render() {
+        dark = when (Prefs.theme(this)) {
+            1 -> false
+            2 -> true
+            else -> (resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+        (root.parent as? ScrollView)?.setBackgroundColor(bg())
         root.removeAllViews()
         root.addView(title("快捷側滑"))
         root.addView(note("由螢幕角落向斜上方滑入，彈出 pie 選單，滑去想開嘅功能放手即執行；滑返角落放手取消。"))
@@ -165,13 +193,34 @@ class MainActivity : Activity() {
         // 感應區同 pie 外觀
         root.addView(title("5. 感應區同 Pie 設定", 18f))
         val cardBox = card()
+        val themeNames = listOf("跟隨系統", "亮色", "暗色")
+        cardBox.addView(styledButton("外觀模式：${themeNames[Prefs.theme(this)]}").apply {
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity).setTitle("外觀模式")
+                    .setItems(themeNames.toTypedArray()) { _, i ->
+                        Prefs.setTheme(this@MainActivity, i); render()
+                    }.show()
+            }
+        })
         cardBox.addView(sliderRow("感應區闊度", 16, 72, Prefs.zoneWidth(this), "dp") { Prefs.setZoneWidth(this, it) })
         cardBox.addView(sliderRow("感應區高度", 80, 360, Prefs.zoneHeight(this), "dp") { Prefs.setZoneHeight(this, it) })
         cardBox.addView(sliderRow("斜滑寬容度", 10, 70, Prefs.angleTolerance(this), "%") { Prefs.setAngleTolerance(this, it) })
         cardBox.addView(sliderRow("Pie 半徑", 120, 240, Prefs.pieRadius(this), "dp") { Prefs.setPieRadius(this, it) })
         cardBox.addView(sliderRow("圓圈大細", 24, 48, Prefs.circleSize(this), "dp") { Prefs.setCircleSize(this, it) })
+        cardBox.addView(styledButton("顯示觸發區域預覽（3 秒）").apply {
+            setOnClickListener {
+                if (!Prefs.enabled(this@MainActivity)) {
+                    Toast.makeText(this@MainActivity, "先開啟服務", Toast.LENGTH_SHORT).show()
+                } else showPreview()
+            }
+        })
         cardBox.addView(Switch(this).apply {
-            text = "觸發震動"; textSize = 15f; setTextColor(Color.WHITE)
+            text = "平滑都觸發（唔使斜滑，向內或向上滑都得）"; textSize = 15f; setTextColor(fg())
+            isChecked = Prefs.anyDirection(this@MainActivity)
+            setOnCheckedChangeListener { _, on -> Prefs.setAnyDirection(this@MainActivity, on); restartService() }
+        })
+        cardBox.addView(Switch(this).apply {
+            text = "觸發震動"; textSize = 15f; setTextColor(fg())
             isChecked = Prefs.haptic(this@MainActivity)
             setOnCheckedChangeListener { _, on -> Prefs.setHaptic(this@MainActivity, on) }
         })

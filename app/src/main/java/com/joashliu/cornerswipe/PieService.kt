@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.os.Build
@@ -26,6 +27,7 @@ import kotlin.math.sin
 class PieService : Service() {
     private lateinit var wm: WindowManager
     private val zones = mutableListOf<View>()
+    private var previewOn = false
     private var pieView: PieView? = null
     private var activeCorner = "right" // 觸發嗰邊
 
@@ -87,8 +89,11 @@ class PieService : Service() {
                         val threshold = dp(Prefs.sensitivity(this)).toFloat()
                         // 斜滑入：向內 + 向上都要夠，唔好同系統返回手勢（純橫滑）撞
                         val tol = Prefs.angleTolerance(this) / 100f
-                        if (inward > threshold * tol && -dy > threshold * tol &&
-                            hypot(inward, -dy) > threshold) {
+                        val diag = inward > threshold * tol && -dy > threshold * tol &&
+                            hypot(inward, -dy) > threshold
+                        val flat = Prefs.anyDirection(this) &&
+                            (inward > threshold || -dy > threshold)
+                        if (diag || flat) {
                             triggered = true
                             activeCorner = side
                             showPie(ev.rawX, ev.rawY)

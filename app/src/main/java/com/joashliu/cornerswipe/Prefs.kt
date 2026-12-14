@@ -39,6 +39,10 @@ object Prefs {
     fun setCircleSize(ctx: Context, v: Int) = prefs(ctx).edit().putInt("circleSize", v).apply()
     fun haptic(ctx: Context): Boolean = prefs(ctx).getBoolean("haptic", true)
     fun setHaptic(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("haptic", v).apply()
+    fun theme(ctx: Context): Int = prefs(ctx).getInt("theme", 0) // 0跟隨系統 1亮色 2暗色
+    fun setTheme(ctx: Context, v: Int) = prefs(ctx).edit().putInt("theme", v).apply()
+    fun anyDirection(ctx: Context): Boolean = prefs(ctx).getBoolean("anyDir", true)
+    fun setAnyDirection(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("anyDir", v).apply()
     fun angleTolerance(ctx: Context): Int = prefs(ctx).getInt("angleTol", 35) // 百分比，斜滑寬容度
     fun setAngleTolerance(ctx: Context, v: Int) = prefs(ctx).edit().putInt("angleTol", v).apply()
     fun setSensitivity(ctx: Context, v: Int) = prefs(ctx).edit().putInt("sensitivity", v).apply()
