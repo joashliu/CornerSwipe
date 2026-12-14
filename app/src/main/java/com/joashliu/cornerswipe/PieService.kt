@@ -266,6 +266,13 @@ class PieService : Service() {
             PixelFormat.TRANSLUCENT
         )
         params.gravity = Gravity.BOTTOM or if (side == "right") Gravity.END else Gravity.START
+        // 觸發區內排除系統返回手勢，優先俾呢個 App
+        if (Build.VERSION.SDK_INT >= 29) {
+            zone.post {
+                zone.systemGestureExclusionRects = listOf(
+                    android.graphics.Rect(0, 0, zone.width, zone.height))
+            }
+        }
         try { wm.addView(zone, params); zones.add(zone) } catch (e: Exception) {}
     }
 
