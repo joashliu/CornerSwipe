@@ -138,7 +138,7 @@ class MainActivity : Activity() {
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private fun restartService() {
-        if (Prefs.enabled(this)) startForegroundService(Intent(this, PieService::class.java))
+        if (Prefs.enabled(this)) startForegroundService(Intent(this, PieService::class.java).putExtra("rebuild", true))
     }
 
     // 預覽畫喺設定 App 自己個畫面入面，物理上唔可能顯示喺其他 App

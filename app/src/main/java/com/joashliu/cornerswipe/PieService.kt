@@ -141,11 +141,11 @@ class PieService : Service() {
                 } catch (e: Exception) {
                     try { removeZones(); addZones() } catch (e2: Exception) {}
                 }
-                handler.postDelayed(this, 5000)
+                handler.postDelayed(this, 3000)
             }
         }
         keepAlive = r
-        handler.postDelayed(r, 5000)
+        handler.postDelayed(r, 3000)
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -154,23 +154,17 @@ class PieService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.hasExtra("preview") == true)
-            previewOn = intent.getBooleanExtra("preview", false)
-        removeZones(); addZones()
+        // 感應區仲喺度就唔重建，避免重建期間滑動冇反應
+        if (intent?.getBooleanExtra("rebuild", false) == true || zones.isEmpty() || zones.any { !it.isAttachedToWindow }) {
+            removeZones(); addZones()
+        }
         return START_STICKY
     }
 
     private val previewReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
-            val on = i?.getBooleanExtra("preview", false) ?: false
-            if (on != previewOn) { previewOn = on; removeZones(); addZones() }
-            previewExpiry?.let { handler.removeCallbacks(it) }
-            if (on) {
-                // 設定 App 每 2 秒心跳一次；3 秒收唔到心跳（已離開 App）自動熄預覽
-                val r = Runnable { previewOn = false; removeZones(); addZones() }
-                previewExpiry = r
-                handler.postDelayed(r, 3000)
-            }
+            // 預覽已改喺設定畫面入面畫，服務唔再理預覽訊號，唔重建感應區
+            if (previewOn) { previewOn = false; removeZones(); addZones() }
         }
     }
 
