@@ -30,6 +30,25 @@ class MainActivity : Activity() {
     private fun btnBg() = if (dark) Color.rgb(52,52,64) else Color.rgb(220,227,238)
     private lateinit var root: LinearLayout
     private lateinit var previewView: TextView
+    private var photoCallback: ((String) -> Unit)? = null
+
+    @Deprecated("deprecated")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 777 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try {
+                val file = java.io.File(filesDir, "icon_" + System.currentTimeMillis() + ".png")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    file.outputStream().use { input.copyTo(it) }
+                }
+                photoCallback?.invoke("file:" + file.absolutePath)
+            } catch (e: Exception) {
+                Toast.makeText(this, "讀唔到相片", Toast.LENGTH_SHORT).show()
+            }
+        }
+        photoCallback = null
+    }
     private var slots = mutableListOf<Slot>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -322,6 +341,15 @@ showPreview()
                 icon.isBlank() && type == Prefs.TYPE_WEB -> "🌐"
                 else -> null
             }
+            if (icon.startsWith("file:")) {
+                val bmp = android.graphics.BitmapFactory.decodeFile(icon.removePrefix("file:"))
+                if (bmp != null) {
+                    iconPreview.setImageBitmap(bmp)
+                    iconPreview.visibility = android.view.View.VISIBLE
+                    iconEmoji.visibility = android.view.View.GONE
+                    return
+                }
+            }
             if (pkg != null) {
                 try {
                     iconPreview.setImageDrawable(packageManager.getApplicationIcon(pkg))
@@ -339,8 +367,15 @@ showPreview()
         val labelInput = EditText(this).apply { setText(slot.label); hint = "顯示名"; setTextColor(fg()); setHintTextColor(sub()) }
         val types = Prefs.TYPE_NAMES.keys.toList()
         val typeSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                types.map { Prefs.TYPE_NAMES[it] })
+            adapter = object : ArrayAdapter<String>(this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item, types.map { Prefs.TYPE_NAMES[it] ?: it }) {
+                override fun getView(pos: Int, cv: android.view.View?, parent: android.view.ViewGroup) =
+                    (super.getView(pos, cv, parent) as TextView).apply { setTextColor(fg()) }
+                override fun getDropDownView(pos: Int, cv: android.view.View?, parent: android.view.ViewGroup) =
+                    (super.getDropDownView(pos, cv, parent) as TextView).apply {
+                        setTextColor(Color.rgb(24,28,36)); setBackgroundColor(Color.WHITE)
+                    }
+            }
             setSelection(types.indexOf(slot.type).coerceAtLeast(0))
         }
         val valueInput = EditText(this).apply {
@@ -353,21 +388,32 @@ showPreview()
         layout.addView(TextView(this).apply { text = "目標"; setTextColor(fg()) })
         layout.addView(valueInput)
         var chosenIcon = slot.icon
-        val iconBtn = Button(this).apply {
+        val iconBtn = Button(this).apply { setTextColor(fg())
             text = "圖標：" + when {
                 chosenIcon.isBlank() -> "自動（App icon／網頁 icon）"
                 chosenIcon.startsWith("app:") -> "用 App icon"
+                chosenIcon.startsWith("file:") -> "相簿相片"
                 else -> chosenIcon.removePrefix("emoji:")
             }
             setOnClickListener {
                 val emojis = listOf("🌐","🎙","⌨","⚡","⭐","❤️","🎵","📷","🛒","💬","🗺️","📰","🎮","🍔","✈️","💰")
-                val opts = listOf("自動（App icon／網頁 icon）", "揀一個 App 嘅 icon") + emojis
+                val opts = listOf("自動（App icon／網頁 icon）", "揀一個 App 嘅 icon", "揀相簿相片") + emojis
                 AlertDialog.Builder(this@MainActivity).setTitle("揀圖標")
                     .setItems(opts.toTypedArray()) { _, which ->
                         when (which) {
                             0 -> { chosenIcon = ""; text = "圖標：自動（App icon／網頁 icon）"; refreshIconPreview(chosenIcon, types[typeSpinner.selectedItemPosition], valueInput.text.toString()) }
                             1 -> pickApp { pkg, name -> chosenIcon = "app:" + pkg; text = "圖標：" + name; refreshIconPreview(chosenIcon, slot.type, slot.value) }
-                            else -> { chosenIcon = "emoji:" + emojis[which - 2]; text = "圖標：" + emojis[which - 2]; refreshIconPreview(chosenIcon, slot.type, slot.value) }
+                            2 -> {
+                                photoCallback = { path ->
+                                    chosenIcon = path; text = "圖標：相簿相片"
+                                    refreshIconPreview(chosenIcon, slot.type, slot.value)
+                                }
+                                @Suppress("DEPRECATION")
+                                startActivityForResult(
+                                    Intent(Intent.ACTION_PICK,
+                                        android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI), 777)
+                            }
+                            else -> { chosenIcon = "emoji:" + emojis[which - 3]; text = "圖標：" + emojis[which - 3]; refreshIconPreview(chosenIcon, slot.type, slot.value) }
                         }
                     }.show()
             }
@@ -375,6 +421,7 @@ showPreview()
         refreshIconPreview(chosenIcon, slot.type, slot.value)
         layout.addView(iconBtn)
         layout.addView(Button(this).apply {
+            setTextColor(fg())
             text = "揀 App（自動填 package）"
             setOnClickListener { pickApp { pkg, name ->
                 valueInput.setText(pkg)
@@ -383,23 +430,52 @@ showPreview()
             } }
         })
 
-        AlertDialog.Builder(this)
-            .setTitle("第 ${index + 1} 格")
-            .setView(layout)
-            .setPositiveButton("儲存") { _, _ ->
-                slot.label = labelInput.text.toString().ifBlank { "功能" }
-                slot.type = types[typeSpinner.selectedItemPosition]
-                slot.value = valueInput.text.toString().trim()
-                slot.icon = chosenIcon
-                saveAndRender()
-                Toast.makeText(this, "已儲存", Toast.LENGTH_SHORT).show()
+        // 成個彈窗自訂現代設計，唔用舊 AlertDialog 外框
+        val dialog = android.app.Dialog(this)
+        val titleTv = TextView(this).apply {
+            text = "第 ${index + 1} 格"; textSize = 20f; setTextColor(fg())
+            paint.isFakeBoldText = true; gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+        }
+        layout.addView(titleTv, 0)
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }
+        }
+        fun dialogBtn(label: String, primary: Boolean, action: () -> Unit) = Button(this).apply {
+            text = label; textSize = 15f; isAllCaps = false
+            setTextColor(if (primary) Color.WHITE else fg())
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(if (primary) Color.rgb(0,122,255) else btnBg())
             }
-            .setNeutralButton("試下開") { _, _ ->
-                Actions.run(this, Slot(labelInput.text.toString(),
-                    types[typeSpinner.selectedItemPosition], valueInput.text.toString().trim()))
+            layoutParams = LinearLayout.LayoutParams(0, dp(50), 1f).apply {
+                marginEnd = dp(6); marginStart = dp(6)
             }
-            .setNegativeButton("取消", null)
-            .show()
+            setOnClickListener { action() }
+        }
+        btnRow.addView(dialogBtn("取消", false) { dialog.dismiss() })
+        btnRow.addView(dialogBtn("試下開", false) {
+            Actions.run(this, Slot(labelInput.text.toString(),
+                types[typeSpinner.selectedItemPosition], valueInput.text.toString().trim()))
+        })
+        btnRow.addView(dialogBtn("儲存", true) {
+            slot.label = labelInput.text.toString().ifBlank { "功能" }
+            slot.type = types[typeSpinner.selectedItemPosition]
+            slot.value = valueInput.text.toString().trim()
+            slot.icon = chosenIcon
+            saveAndRender()
+            Toast.makeText(this, "已儲存", Toast.LENGTH_SHORT).show()
+            dialog.dismiss()
+        })
+        layout.addView(btnRow)
+        dialog.setContentView(layout)
+        dialog.window?.setBackgroundDrawable(
+            android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.92).toInt(),
+            android.view.WindowManager.LayoutParams.WRAP_CONTENT)
+        dialog.show()
     }
 
     private fun pickApp(onPick: (String, String) -> Unit) {

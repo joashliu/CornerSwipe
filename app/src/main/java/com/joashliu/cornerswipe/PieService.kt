@@ -41,7 +41,9 @@ class PieService : Service() {
         iconCache[key] = null
         Thread {
             val bmp = try {
-                if (slot.icon.startsWith("app:")) {
+                if (slot.icon.startsWith("file:")) {
+                    android.graphics.BitmapFactory.decodeFile(slot.icon.removePrefix("file:"))
+                } else if (slot.icon.startsWith("app:")) {
                     drawableToBitmap(packageManager.getApplicationIcon(slot.icon.removePrefix("app:")))
                 } else when (slot.type) {
                     Prefs.TYPE_APP -> drawableToBitmap(
