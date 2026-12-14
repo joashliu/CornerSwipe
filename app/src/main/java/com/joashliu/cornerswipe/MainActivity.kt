@@ -1,0 +1,212 @@
+package com.joashliu.cornerswipe
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.view.ViewGroup
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Spinner
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+
+class MainActivity : Activity() {
+    private lateinit var root: LinearLayout
+    private var slots = mutableListOf<Slot>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        slots = Prefs.slots(this)
+        val scroll = ScrollView(this)
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 64, 48, 64)
+        }
+        scroll.addView(root)
+        setContentView(scroll)
+        render()
+    }
+
+    override fun onResume() { super.onResume(); render() }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun title(text: String, size: Float = 26f) = TextView(this).apply {
+        this.text = text; textSize = size; setTextColor(0xFF111111.toInt()); isFakeBoldTextSafe()
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+    }
+
+    private fun TextView.isFakeBoldTextSafe() { paint.isFakeBoldText = true }
+
+    private fun note(text: String) = TextView(this).apply {
+        this.text = text; textSize = 14f; setTextColor(0xFF666666.toInt())
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }
+    }
+
+    private fun render() {
+        root.removeAllViews()
+        root.addView(title("快捷側滑"))
+        root.addView(note("由螢幕角落向斜上方滑入，彈出 pie 選單，滑去想開嘅功能放手即執行；滑返角落放手取消。"))
+
+        // 權限
+        val hasOverlay = Settings.canDrawOverlays(this)
+        root.addView(title("1. 懸浮窗權限", 18f))
+        root.addView(Button(this).apply {
+            text = if (hasOverlay) "已授權 ✓" else "去授權「顯示喺其他 App 上層」"
+            isEnabled = !hasOverlay
+            setOnClickListener {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")))
+            }
+        })
+
+        // 開關
+        root.addView(title("2. 服務開關", 18f))
+        root.addView(Switch(this).apply {
+            text = "啟用角落側滑"
+            textSize = 16f
+            isChecked = Prefs.enabled(this@MainActivity)
+            setOnCheckedChangeListener { _, on ->
+                if (on && !Settings.canDrawOverlays(this@MainActivity)) {
+                    Toast.makeText(this@MainActivity, "要先授權懸浮窗", Toast.LENGTH_SHORT).show()
+                    isChecked = false; return@setOnCheckedChangeListener
+                }
+                Prefs.setEnabled(this@MainActivity, on)
+                if (on) startForegroundService(Intent(this@MainActivity, PieService::class.java))
+                else stopService(Intent(this@MainActivity, PieService::class.java))
+            }
+        })
+
+        // 觸發角
+        root.addView(title("3. 觸發角", 18f))
+        val corners = listOf("right" to "右下角向左上滑", "left" to "左下角向右上滑", "both" to "兩邊都得")
+        corners.forEach { (value, label) ->
+            root.addView(Button(this).apply {
+                text = (if (Prefs.corner(this@MainActivity) == value) "● " else "○ ") + label
+                setOnClickListener {
+                    Prefs.setCorner(this@MainActivity, value)
+                    if (Prefs.enabled(this@MainActivity))
+                        startForegroundService(Intent(this@MainActivity, PieService::class.java))
+                    render()
+                }
+            })
+        }
+
+        // 靈敏度
+        root.addView(title("4. 靈敏度（滑幾遠觸發）", 18f))
+        val sensLabel = note("而家：${Prefs.sensitivity(this)}dp（細啲靈敏啲，大啲冇咁易誤觸）")
+        root.addView(SeekBar(this).apply {
+            max = 80; progress = Prefs.sensitivity(this@MainActivity) - 24
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                    Prefs.setSensitivity(this@MainActivity, p + 24)
+                    sensLabel.text = "而家：${p + 24}dp（細啲靈敏啲，大啲冇咁易誤觸）"
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        })
+        root.addView(sensLabel)
+
+        // Pie 格設定
+        root.addView(title("5. Pie 功能格（撳入去改）", 18f))
+        slots.forEachIndexed { i, slot ->
+            root.addView(Button(this).apply {
+                text = "第 ${i + 1} 格：${slot.label}（${Prefs.TYPE_NAMES[slot.type] ?: slot.type}）"
+                setOnClickListener { editSlot(i) }
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
+            })
+        }
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(Button(this@MainActivity).apply {
+                text = "＋ 加一格"
+                setOnClickListener {
+                    if (slots.size >= 8) Toast.makeText(this@MainActivity, "最多 8 格", Toast.LENGTH_SHORT).show()
+                    else { slots.add(Slot("新功能", Prefs.TYPE_WEB, "https://")); saveAndRender() }
+                }
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            })
+            addView(Button(this@MainActivity).apply {
+                text = "－ 減一格"
+                setOnClickListener {
+                    if (slots.size <= 2) Toast.makeText(this@MainActivity, "最少 2 格", Toast.LENGTH_SHORT).show()
+                    else { slots.removeAt(slots.lastIndex); saveAndRender() }
+                }
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            })
+        })
+        root.addView(note("提示：開啟 App 嗰格，撳「揀 App」可以直接揀；Shortcut 格填 deep link，例如 ledgerapp://voice。"))
+    }
+
+    private fun saveAndRender() { Prefs.saveSlots(this, slots); render() }
+
+    private fun editSlot(index: Int) {
+        val slot = slots[index]
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(56, 32, 56, 8)
+        }
+        val labelInput = EditText(this).apply { setText(slot.label); hint = "顯示名" }
+        val types = Prefs.TYPE_NAMES.keys.toList()
+        val typeSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                types.map { Prefs.TYPE_NAMES[it] })
+            setSelection(types.indexOf(slot.type).coerceAtLeast(0))
+        }
+        val valueInput = EditText(this).apply {
+            setText(slot.value); hint = "網址 / App package / deep link"
+        }
+        layout.addView(TextView(this).apply { text = "顯示名" })
+        layout.addView(labelInput)
+        layout.addView(TextView(this).apply { text = "功能類型" })
+        layout.addView(typeSpinner)
+        layout.addView(TextView(this).apply { text = "目標" })
+        layout.addView(valueInput)
+        layout.addView(Button(this).apply {
+            text = "揀 App（自動填 package）"
+            setOnClickListener { pickApp { pkg, name ->
+                valueInput.setText(pkg)
+                if (labelInput.text.isBlank()) labelInput.setText(name)
+                typeSpinner.setSelection(types.indexOf(Prefs.TYPE_APP))
+            } }
+        })
+
+        AlertDialog.Builder(this)
+            .setTitle("第 ${index + 1} 格")
+            .setView(layout)
+            .setPositiveButton("儲存") { _, _ ->
+                slot.label = labelInput.text.toString().ifBlank { "功能" }
+                slot.type = types[typeSpinner.selectedItemPosition]
+                slot.value = valueInput.text.toString().trim()
+                saveAndRender()
+                Toast.makeText(this, "已儲存", Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton("試下開") { _, _ ->
+                Actions.run(this, Slot(labelInput.text.toString(),
+                    types[typeSpinner.selectedItemPosition], valueInput.text.toString().trim()))
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun pickApp(onPick: (String, String) -> Unit) {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = packageManager.queryIntentActivities(intent, 0)
+            .map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
+            .distinctBy { it.first }.sortedBy { it.second }
+        AlertDialog.Builder(this)
+            .setTitle("揀 App")
+            .setItems(apps.map { it.second }.toTypedArray()) { _, which ->
+                onPick(apps[which].first, apps[which].second)
+            }
+            .show()
+    }
+}

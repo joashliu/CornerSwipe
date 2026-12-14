@@ -1,0 +1,227 @@
+package com.joashliu.cornerswipe
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.os.Build
+import android.os.IBinder
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+
+class PieService : Service() {
+    private lateinit var wm: WindowManager
+    private val zones = mutableListOf<View>()
+    private var pieView: PieView? = null
+    private var activeCorner = "right" // 觸發嗰邊
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        startForeground(1, notification())
+        addZones()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // 設定改咗就重建感應區
+        removeZones(); addZones()
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        removeZones(); hidePie()
+        super.onDestroy()
+    }
+
+    private fun notification(): Notification {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel("pie", "快捷側滑", NotificationManager.IMPORTANCE_LOW))
+        return Notification.Builder(this, "pie")
+            .setContentTitle("快捷側滑運行中")
+            .setContentText("由螢幕角落斜滑入嚟開 pie 選單")
+            .setSmallIcon(android.R.drawable.ic_dialog_dialer)
+            .build()
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun addZones() {
+        val corner = Prefs.corner(this)
+        if (corner == "left" || corner == "both") addZone("left")
+        if (corner == "right" || corner == "both") addZone("right")
+    }
+
+    private fun removeZones() {
+        zones.forEach { try { wm.removeView(it) } catch (e: Exception) {} }
+        zones.clear()
+    }
+
+    /** 角落透明感應區：只認斜滑入嚟，普通撳掣唔做嘢 */
+    private fun addZone(side: String) {
+        val zone = View(this)
+        var downX = 0f; var downY = 0f; var triggered = false
+        zone.setOnTouchListener { _, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = ev.rawX; downY = ev.rawY; triggered = false; true }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!triggered) {
+                        val dx = ev.rawX - downX
+                        val dy = ev.rawY - downY
+                        val inward = if (side == "right") -dx else dx
+                        val threshold = dp(Prefs.sensitivity(this)).toFloat()
+                        // 斜滑入：向內 + 向上都要夠，唔好同系統返回手勢（純橫滑）撞
+                        if (inward > threshold * 0.6f && -dy > threshold * 0.6f &&
+                            hypot(inward, -dy) > threshold) {
+                            triggered = true
+                            activeCorner = side
+                            showPie(ev.rawX, ev.rawY)
+                        }
+                    } else {
+                        pieView?.updateTouch(ev.rawX, ev.rawY)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (triggered) {
+                        val slot = pieView?.selectedSlot()
+                        hidePie()
+                        if (slot != null && ev.actionMasked == MotionEvent.ACTION_UP) {
+                            vibrate()
+                            Actions.run(this, slot)
+                        }
+                    }
+                    true
+                }
+                else -> true
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            dp(28), dp(120),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        )
+        params.gravity = Gravity.BOTTOM or if (side == "right") Gravity.END else Gravity.START
+        try { wm.addView(zone, params); zones.add(zone) } catch (e: Exception) {}
+    }
+
+    private fun showPie(x: Float, y: Float) {
+        hidePie()
+        vibrate()
+        val view = PieView(this, activeCorner, Prefs.slots(this))
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        )
+        pieView = view
+        try { wm.addView(view, params) } catch (e: Exception) {}
+        view.updateTouch(x, y)
+    }
+
+    private fun hidePie() {
+        pieView?.let { try { wm.removeView(it) } catch (e: Exception) {} }
+        pieView = null
+    }
+
+    private fun vibrate() {
+        try {
+            val v = getSystemService(Vibrator::class.java)
+            if (Build.VERSION.SDK_INT >= 26)
+                v.vibrate(VibrationEffect.createOneShot(18, VibrationEffect.DEFAULT_AMPLITUDE))
+            else @Suppress("DEPRECATION") v.vibrate(18)
+        } catch (e: Exception) {}
+    }
+
+    /** 扇形 pie：一格格圓圈排喺角落弧線上，手指滑去邊格高亮邊格 */
+    inner class PieView(ctx: Context, private val side: String, private val slots: List<Slot>) : View(ctx) {
+        private var touchX = 0f; private var touchY = 0f
+        private var selected = -1
+        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(90, 0, 0, 0) }
+        private val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textAlign = Paint.Align.CENTER
+            textSize = dp(13).toFloat(); isFakeBoldText = true
+        }
+        private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textAlign = Paint.Align.CENTER; textSize = dp(15).toFloat(); isFakeBoldText = true
+            setShadowLayer(6f, 0f, 2f, Color.BLACK)
+        }
+
+        private fun centers(): List<Pair<Float, Float>> {
+            val cx = if (side == "right") width.toFloat() else 0f
+            val cy = height.toFloat()
+            val radius = dp(168).toFloat()
+            val n = slots.size.coerceAtLeast(1)
+            // 弧度範圍：由貼近底部到貼近側邊，避開正角落
+            val start = Math.toRadians(12.0)
+            val end = Math.toRadians(78.0)
+            return (0 until n).map { i ->
+                val t = if (n == 1) 0.5 else i.toDouble() / (n - 1)
+                val ang = start + (end - start) * t
+                val x = cx + (if (side == "right") -1 else 1) * (cos(ang) * radius).toFloat()
+                val y = cy - (sin(ang) * radius).toFloat()
+                x to y
+            }
+        }
+
+        fun updateTouch(x: Float, y: Float) {
+            touchX = x; touchY = y
+            val cs = centers()
+            var best = -1; var bestDist = Float.MAX_VALUE
+            cs.forEachIndexed { i, (cx, cy) ->
+                val d = hypot(x - cx, y - cy)
+                if (d < bestDist) { bestDist = d; best = i }
+            }
+            // 手指要離開角落夠遠先算揀中，滑返角落 = 取消
+            val cornerX = if (side == "right") width.toFloat() else 0f
+            val fromCorner = hypot(x - cornerX, y - height.toFloat())
+            selected = if (fromCorner > dp(72) && bestDist < dp(96)) best else -1
+            invalidate()
+        }
+
+        fun selectedSlot(): Slot? = slots.getOrNull(selected)
+
+        override fun onDraw(canvas: Canvas) {
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+            val cs = centers()
+            cs.forEachIndexed { i, (cx, cy) ->
+                val isSel = i == selected
+                val r = dp(if (isSel) 40 else 32).toFloat()
+                circlePaint.color = if (isSel) Color.rgb(0, 122, 255) else Color.argb(235, 44, 44, 48)
+                canvas.drawCircle(cx, cy, r, circlePaint)
+                circlePaint.color = Color.argb(120, 255, 255, 255)
+                circlePaint.style = Paint.Style.STROKE; circlePaint.strokeWidth = dp(1).toFloat()
+                canvas.drawCircle(cx, cy, r, circlePaint)
+                circlePaint.style = Paint.Style.FILL
+                val label = slots[i].label
+                canvas.drawText(label.take(2), cx, cy + textPaint.textSize / 3, textPaint)
+                if (isSel) canvas.drawText(label, cx, cy - r - dp(12), labelPaint)
+            }
+            // 手指位置小圓點
+            circlePaint.color = Color.argb(160, 255, 255, 255)
+            canvas.drawCircle(touchX, touchY, dp(10).toFloat(), circlePaint)
+        }
+    }
+}
