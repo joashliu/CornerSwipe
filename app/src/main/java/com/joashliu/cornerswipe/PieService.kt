@@ -427,9 +427,6 @@ class PieService : Service() {
                     dp(16).toFloat(), dp(16).toFloat(), circlePaint)
                 canvas.drawText(name, lx, ly, labelPaint)
             }
-            // 手指位置小圓點
-            circlePaint.color = Color.argb(160, 255, 255, 255)
-            canvas.drawCircle(touchX, touchY, dp(10).toFloat(), circlePaint)
         }
     }
 }
