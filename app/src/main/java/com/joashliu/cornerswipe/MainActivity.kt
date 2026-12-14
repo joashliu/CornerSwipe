@@ -388,7 +388,7 @@ showPreview()
         layout.addView(TextView(this).apply { text = "目標"; setTextColor(fg()) })
         layout.addView(valueInput)
         var chosenIcon = slot.icon
-        val iconBtn = Button(this).apply { setTextColor(fg())
+        val iconBtn = styledButton("").apply {
             text = "圖標：" + when {
                 chosenIcon.isBlank() -> "自動（App icon／網頁 icon）"
                 chosenIcon.startsWith("app:") -> "用 App icon"
@@ -420,8 +420,7 @@ showPreview()
         }
         refreshIconPreview(chosenIcon, slot.type, slot.value)
         layout.addView(iconBtn)
-        layout.addView(Button(this).apply {
-            setTextColor(fg())
+        layout.addView(styledButton("").apply {
             text = "揀 App（自動填 package）"
             setOnClickListener { pickApp { pkg, name ->
                 valueInput.setText(pkg)
