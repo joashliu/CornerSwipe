@@ -198,7 +198,42 @@ class PieService : Service() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    private var imeDetector: android.view.View? = null
+    private var keyboardOpen = false
+
+    // 鍵盤開住就暫停感應區，唔好阻住㩒 keyboard 掣；收起鍵盤自動恢復
+    private fun addImeDetector() {
+        if (imeDetector != null) return
+        val view = android.view.View(this)
+        view.setOnApplyWindowInsetsListener { _, insets ->
+            val imeBottom = if (Build.VERSION.SDK_INT >= 30) {
+                insets.getInsets(android.view.WindowInsets.Type.ime()).bottom
+            } else {
+                @Suppress("DEPRECATION") insets.systemWindowInsetBottom
+            }
+            val open = imeBottom > dp(80)
+            if (open != keyboardOpen) {
+                keyboardOpen = open
+                zones.forEach { it.visibility = if (open) android.view.View.GONE else android.view.View.VISIBLE }
+                if (open) hidePie()
+            }
+            insets
+        }
+        val params = WindowManager.LayoutParams(
+            1, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        )
+        params.gravity = Gravity.START or Gravity.TOP
+        params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        try { wm.addView(view, params); imeDetector = view } catch (e: Exception) {}
+    }
+
     private fun addZones() {
+        addImeDetector()
         val corner = Prefs.corner(this)
         if (corner == "left" || corner == "both") addZone("left")
         if (corner == "right" || corner == "both") addZone("right")
@@ -284,6 +319,7 @@ class PieService : Service() {
                 override fun onViewDetachedFromWindow(v: android.view.View) {}
             })
         }
+        if (keyboardOpen) zone.visibility = android.view.View.GONE
         try { wm.addView(zone, params); zones.add(zone) } catch (e: Exception) {}
     }
 
