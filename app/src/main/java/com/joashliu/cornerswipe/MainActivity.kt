@@ -300,6 +300,27 @@ showPreview()
         layout.addView(typeSpinner)
         layout.addView(TextView(this).apply { text = "目標" })
         layout.addView(valueInput)
+        var chosenIcon = slot.icon
+        val iconBtn = Button(this).apply {
+            text = "圖標：" + when {
+                chosenIcon.isBlank() -> "自動（App icon／網頁 icon）"
+                chosenIcon.startsWith("app:") -> "用 App icon"
+                else -> chosenIcon.removePrefix("emoji:")
+            }
+            setOnClickListener {
+                val emojis = listOf("🌐","🎙","⌨","⚡","⭐","❤️","🎵","📷","🛒","💬","🗺️","📰","🎮","🍔","✈️","💰")
+                val opts = listOf("自動（App icon／網頁 icon）", "揀一個 App 嘅 icon") + emojis
+                AlertDialog.Builder(this@MainActivity).setTitle("揀圖標")
+                    .setItems(opts.toTypedArray()) { _, which ->
+                        when (which) {
+                            0 -> { chosenIcon = ""; text = "圖標：自動（App icon／網頁 icon）" }
+                            1 -> pickApp { pkg, name -> chosenIcon = "app:" + pkg; text = "圖標：" + name }
+                            else -> { chosenIcon = "emoji:" + emojis[which - 2]; text = "圖標：" + emojis[which - 2] }
+                        }
+                    }.show()
+            }
+        }
+        layout.addView(iconBtn)
         layout.addView(Button(this).apply {
             text = "揀 App（自動填 package）"
             setOnClickListener { pickApp { pkg, name ->
@@ -316,6 +337,7 @@ showPreview()
                 slot.label = labelInput.text.toString().ifBlank { "功能" }
                 slot.type = types[typeSpinner.selectedItemPosition]
                 slot.value = valueInput.text.toString().trim()
+                slot.icon = chosenIcon
                 saveAndRender()
                 Toast.makeText(this, "已儲存", Toast.LENGTH_SHORT).show()
             }

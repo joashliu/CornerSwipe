@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** 一格 pie 功能：label 顯示名，type 類型，value 目標（URL / package / deep link） */
-data class Slot(var label: String, var type: String, var value: String)
+data class Slot(var label: String, var type: String, var value: String, var icon: String = "")
 
 object Prefs {
     const val TYPE_WEB = "web"          // 開網頁，value = URL
@@ -61,14 +61,14 @@ object Prefs {
             val arr = JSONArray(raw)
             MutableList(arr.length()) { i ->
                 val o = arr.getJSONObject(i)
-                Slot(o.optString("label"), o.optString("type", TYPE_WEB), o.optString("value"))
+                Slot(o.optString("label"), o.optString("type", TYPE_WEB), o.optString("value"), o.optString("icon"))
             }
         } catch (e: Exception) { defaultSlots() }
     }
 
     fun saveSlots(ctx: Context, slots: List<Slot>) {
         val arr = JSONArray()
-        slots.forEach { arr.put(JSONObject().put("label", it.label).put("type", it.type).put("value", it.value)) }
+        slots.forEach { arr.put(JSONObject().put("label", it.label).put("type", it.type).put("value", it.value).put("icon", it.icon)) }
         prefs(ctx).edit().putString("slots", arr.toString()).apply()
     }
 }

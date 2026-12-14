@@ -36,30 +36,65 @@ class PieService : Service() {
     private val iconCache = mutableMapOf<String, android.graphics.Bitmap?>()
 
     private fun slotIcon(slot: Slot, onReady: () -> Unit): android.graphics.Bitmap? {
-        val key = slot.type + "|" + slot.value
+        val key = slot.type + "|" + slot.value + "|" + slot.icon
         if (iconCache.containsKey(key)) return iconCache[key]
         iconCache[key] = null
         Thread {
             val bmp = try {
-                when (slot.type) {
+                if (slot.icon.startsWith("app:")) {
+                    drawableToBitmap(packageManager.getApplicationIcon(slot.icon.removePrefix("app:")))
+                } else when (slot.type) {
                     Prefs.TYPE_APP -> drawableToBitmap(
                         packageManager.getApplicationIcon(slot.value))
                     Prefs.TYPE_VOICE, Prefs.TYPE_QUICK -> try {
                         drawableToBitmap(packageManager.getApplicationIcon("com.example.hello"))
                     } catch (e: Exception) { null }
-                    Prefs.TYPE_WEB -> {
-                        val host = android.net.Uri.parse(
-                            if (slot.value.startsWith("http")) slot.value else "https://" + slot.value).host
-                        val url = java.net.URL(
-                            "https://www.google.com/s2/favicons?domain=$host&sz=128")
-                        android.graphics.BitmapFactory.decodeStream(url.openStream())
-                    }
+                    Prefs.TYPE_WEB -> fetchWebIcon(slot.value)
                     else -> null
                 }
             } catch (e: Exception) { null }
             iconCache[key] = bmp
             handler.post { onReady() }
         }.start()
+        return null
+    }
+
+
+    private fun fetchWebIcon(raw: String): android.graphics.Bitmap? {
+        val baseUrl = if (raw.startsWith("http")) raw else "https://" + raw
+        val uri = android.net.Uri.parse(baseUrl)
+        val origin = uri.scheme + "://" + uri.host
+        val candidates = mutableListOf<String>()
+        try {
+            val conn = java.net.URL(baseUrl).openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 4000; conn.readTimeout = 4000
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile")
+            val html = conn.inputStream.bufferedReader().use { it.readText() }.take(200000)
+            val linkRe = Regex("<link[^>]+rel=[\"'][^\"']*(?:apple-touch-icon|icon)[^\"']*[\"'][^>]*>", RegexOption.IGNORE_CASE)
+            val hrefRe = Regex("href=[\"']([^\"']+)[\"']")
+            linkRe.findAll(html).forEach { m ->
+                hrefRe.find(m.value)?.groupValues?.get(1)?.let { href ->
+                    candidates.add(when {
+                        href.startsWith("http") -> href
+                        href.startsWith("//") -> "https:" + href
+                        href.startsWith("/") -> origin + href
+                        else -> origin + "/" + href
+                    })
+                }
+            }
+        } catch (e: Exception) {}
+        candidates.add(origin + "/favicon.ico")
+        candidates.add("https://www.google.com/s2/favicons?domain=" + uri.host + "&sz=128")
+        candidates.add("https://icons.duckduckgo.com/ip3/" + uri.host + ".ico")
+        for (c in candidates) {
+            try {
+                val conn = java.net.URL(c).openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 4000; conn.readTimeout = 4000
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile")
+                val bmp = android.graphics.BitmapFactory.decodeStream(conn.inputStream)
+                if (bmp != null && bmp.width >= 16) return bmp
+            } catch (e: Exception) {}
+        }
         return null
     }
 
@@ -308,7 +343,9 @@ class PieService : Service() {
                         Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
                 } else {
                     // 未載入到 icon 先用符號頂住，唔顯示文字
-                    val glyph = when (slots[i].type) {
+                    val glyph = if (slots[i].icon.startsWith("emoji:"))
+                        slots[i].icon.removePrefix("emoji:")
+                    else when (slots[i].type) {
                         Prefs.TYPE_VOICE -> "🎙"
                         Prefs.TYPE_QUICK -> "⌨"
                         Prefs.TYPE_WEB -> "🌐"
