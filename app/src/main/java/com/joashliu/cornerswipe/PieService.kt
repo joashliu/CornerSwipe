@@ -124,6 +124,32 @@ class PieService : Service() {
             android.content.IntentFilter("com.joashliu.cornerswipe.PREVIEW"),
             RECEIVER_NOT_EXPORTED)
         addZones()
+        startKeepAlive()
+    }
+
+    // 保活：每 5 秒檢查感應區仲喺唔喺度，冇咗就自動加返，唔使人手重開服務
+    private var keepAlive: Runnable? = null
+    private fun startKeepAlive() {
+        keepAlive?.let { handler.removeCallbacks(it) }
+        val r = object : Runnable {
+            override fun run() {
+                try {
+                    if (zones.isEmpty() || zones.any { !it.isAttachedToWindow }) {
+                        removeZones(); addZones()
+                    }
+                } catch (e: Exception) {
+                    try { removeZones(); addZones() } catch (e2: Exception) {}
+                }
+                handler.postDelayed(this, 5000)
+            }
+        }
+        keepAlive = r
+        handler.postDelayed(r, 5000)
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        removeZones(); addZones()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -148,6 +174,7 @@ class PieService : Service() {
     }
 
     override fun onDestroy() {
+        keepAlive?.let { handler.removeCallbacks(it) }
         try { unregisterReceiver(previewReceiver) } catch (e: Exception) {}
         removeZones(); hidePie()
         super.onDestroy()
