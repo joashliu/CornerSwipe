@@ -104,6 +104,7 @@ class PieService : Service() {
         val size = dp(96)
         val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
+        c.drawColor(Color.WHITE) // 底色填實，icon 唔會有透明感
         d.setBounds(0, 0, size, size); d.draw(c)
         return bmp
     }
@@ -384,6 +385,9 @@ class PieService : Service() {
                 val icon = slotIcon(slots[i]) { invalidate() }
                 if (icon != null) {
                     val ir = r * 0.58f
+                    circlePaint.color = Color.WHITE
+                    canvas.drawRoundRect(android.graphics.RectF(cx - ir, cy - ir, cx + ir, cy + ir),
+                        dp(10).toFloat(), dp(10).toFloat(), circlePaint)
                     canvas.drawBitmap(icon, null,
                         android.graphics.RectF(cx - ir, cy - ir, cx + ir, cy + ir),
                         Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = 255 })
