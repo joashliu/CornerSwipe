@@ -55,12 +55,23 @@ class PieService : Service() {
                     else -> null
                 }
             } catch (e: Exception) { null }
-            iconCache[key] = bmp
+            iconCache[key] = bmp?.let { opaque(it) }
             handler.post { onReady() }
         }.start()
         return null
     }
 
+
+    // 逐像素強制 alpha=255，icon 唔會有半透明感
+    private fun opaque(src: android.graphics.Bitmap): android.graphics.Bitmap {
+        val out = android.graphics.Bitmap.createBitmap(src.width, src.height,
+            android.graphics.Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.drawColor(Color.WHITE)
+        c.drawBitmap(src, 0f, 0f, Paint().apply { alpha = 255 })
+        out.setHasAlpha(false)
+        return out
+    }
 
     private fun fetchWebIcon(raw: String): android.graphics.Bitmap? {
         val baseUrl = if (raw.startsWith("http")) raw else "https://" + raw
@@ -287,11 +298,10 @@ class PieService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.RGBA_8888
+            PixelFormat.TRANSLUCENT
         )
         params.alpha = 1f
         view.alpha = 1f
-        view.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         pieView = view
         try { wm.addView(view, params) } catch (e: Exception) {}
         armWatchdog()
