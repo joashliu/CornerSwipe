@@ -370,7 +370,7 @@ class PieService : Service() {
             cs.forEachIndexed { i, (cx, cy) ->
                 val isSel = i == selected
                 val base = Prefs.circleSize(context); val r = dp(if (isSel) base + 8 else base).toFloat()
-                circlePaint.color = if (isSel) Color.rgb(0, 122, 255) else Color.argb(235, 44, 44, 48)
+                circlePaint.color = if (isSel) Color.rgb(0, 122, 255) else Color.rgb(44, 44, 48)
                 canvas.drawCircle(cx, cy, r, circlePaint)
                 circlePaint.color = Color.argb(120, 255, 255, 255)
                 circlePaint.style = Paint.Style.STROKE; circlePaint.strokeWidth = dp(1).toFloat()
@@ -381,7 +381,7 @@ class PieService : Service() {
                     val ir = r * 0.72f
                     canvas.drawBitmap(icon, null,
                         android.graphics.RectF(cx - ir, cy - ir, cx + ir, cy + ir),
-                        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = 255 })
                 } else {
                     // 未載入到 icon 先用符號頂住，唔顯示文字
                     val glyph = if (slots[i].icon.startsWith("emoji:"))
