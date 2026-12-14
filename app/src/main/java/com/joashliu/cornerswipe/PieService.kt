@@ -32,6 +32,7 @@ class PieService : Service() {
     private var activeCorner = "right" // 觸發嗰邊
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var watchdog: Runnable? = null
+    private var previewExpiry: Runnable? = null
     private fun armWatchdog() {
         watchdog?.let { handler.removeCallbacks(it) }
         val r = Runnable { hidePie() } // 2.5 秒冇郁／收唔到放手事件就強制消失，永不卡住
@@ -60,8 +61,15 @@ class PieService : Service() {
 
     private val previewReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
-            previewOn = i?.getBooleanExtra("preview", false) ?: false
-            removeZones(); addZones()
+            val on = i?.getBooleanExtra("preview", false) ?: false
+            if (on != previewOn) { previewOn = on; removeZones(); addZones() }
+            previewExpiry?.let { handler.removeCallbacks(it) }
+            if (on) {
+                // 設定 App 每 2 秒心跳一次；3 秒收唔到心跳（已離開 App）自動熄預覽
+                val r = Runnable { previewOn = false; removeZones(); addZones() }
+                previewExpiry = r
+                handler.postDelayed(r, 3000)
+            }
         }
     }
 
