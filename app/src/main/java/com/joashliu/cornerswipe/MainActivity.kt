@@ -37,7 +37,9 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { setBackgroundColor(bg()) }
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 64, 48, 64)
+            val statusH = resources.getIdentifier("status_bar_height", "dimen", "android")
+                .let { if (it > 0) resources.getDimensionPixelSize(it) else 72 }
+            setPadding(48, statusH + 48, 48, 96)
         }
         scroll.addView(root)
         setContentView(scroll)
@@ -71,7 +73,7 @@ class MainActivity : Activity() {
 
     private fun styledButton(text: String, primary: Boolean = false): Button = Button(this).apply {
         this.text = text; textSize = 15f; isAllCaps = false
-        setTextColor(Color.WHITE)
+        setTextColor(if (primary) Color.WHITE else fg())
         background = GradientDrawable().apply {
             cornerRadius = dp(14).toFloat()
             setColor(if (primary) Color.rgb(0,122,255) else btnBg())
@@ -107,14 +109,16 @@ class MainActivity : Activity() {
     }
 
     private fun showPreview() {
-        if (!Prefs.enabled(this)) return
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "未授權懸浮窗", Toast.LENGTH_SHORT).show(); return
+        }
         startForegroundService(Intent(this, PieService::class.java).putExtra("preview", true))
         previewHide?.let { handler.removeCallbacks(it) }
         val r = Runnable {
             startForegroundService(Intent(this, PieService::class.java).putExtra("preview", false))
         }
         previewHide = r
-        handler.postDelayed(r, 3000)
+        handler.postDelayed(r, 5000)
     }
 
     private fun render() {
@@ -207,11 +211,9 @@ class MainActivity : Activity() {
         cardBox.addView(sliderRow("斜滑寬容度", 10, 70, Prefs.angleTolerance(this), "%") { Prefs.setAngleTolerance(this, it) })
         cardBox.addView(sliderRow("Pie 半徑", 120, 240, Prefs.pieRadius(this), "dp") { Prefs.setPieRadius(this, it) })
         cardBox.addView(sliderRow("圓圈大細", 24, 48, Prefs.circleSize(this), "dp") { Prefs.setCircleSize(this, it) })
-        cardBox.addView(styledButton("顯示觸發區域預覽（3 秒）").apply {
+        cardBox.addView(styledButton("顯示觸發區域預覽（5 秒）").apply {
             setOnClickListener {
-                if (!Prefs.enabled(this@MainActivity)) {
-                    Toast.makeText(this@MainActivity, "先開啟服務", Toast.LENGTH_SHORT).show()
-                } else showPreview()
+showPreview()
             }
         })
         cardBox.addView(Switch(this).apply {
