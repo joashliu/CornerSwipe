@@ -287,8 +287,11 @@ class PieService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
+            PixelFormat.RGBA_8888
         )
+        params.alpha = 1f
+        view.alpha = 1f
+        view.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         pieView = view
         try { wm.addView(view, params) } catch (e: Exception) {}
         armWatchdog()
@@ -370,6 +373,7 @@ class PieService : Service() {
             cs.forEachIndexed { i, (cx, cy) ->
                 val isSel = i == selected
                 val base = Prefs.circleSize(context); val r = dp(if (isSel) base + 8 else base).toFloat()
+                circlePaint.alpha = 255
                 circlePaint.color = if (isSel) Color.rgb(0, 122, 255) else Color.BLACK
                 canvas.drawCircle(cx, cy, r, circlePaint)
                 circlePaint.color = Color.WHITE
