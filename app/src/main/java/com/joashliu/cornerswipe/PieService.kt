@@ -378,7 +378,7 @@ class PieService : Service() {
                 circlePaint.style = Paint.Style.FILL
                 val icon = slotIcon(slots[i]) { invalidate() }
                 if (icon != null) {
-                    val ir = r * 0.72f
+                    val ir = r * 0.58f
                     canvas.drawBitmap(icon, null,
                         android.graphics.RectF(cx - ir, cy - ir, cx + ir, cy + ir),
                         Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = 255 })
