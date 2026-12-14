@@ -28,7 +28,19 @@ object Prefs {
     fun setCorner(ctx: Context, v: String) = prefs(ctx).edit().putString("corner", v).apply()
     fun enabled(ctx: Context): Boolean = prefs(ctx).getBoolean("enabled", false)
     fun setEnabled(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("enabled", v).apply()
-    fun sensitivity(ctx: Context): Int = prefs(ctx).getInt("sensitivity", 56) // dp，滑幾遠觸發
+    fun sensitivity(ctx: Context): Int = prefs(ctx).getInt("sensitivity", 40) // dp，滑幾遠觸發
+    fun zoneWidth(ctx: Context): Int = prefs(ctx).getInt("zoneWidth", 36)
+    fun setZoneWidth(ctx: Context, v: Int) = prefs(ctx).edit().putInt("zoneWidth", v).apply()
+    fun zoneHeight(ctx: Context): Int = prefs(ctx).getInt("zoneHeight", 200)
+    fun setZoneHeight(ctx: Context, v: Int) = prefs(ctx).edit().putInt("zoneHeight", v).apply()
+    fun pieRadius(ctx: Context): Int = prefs(ctx).getInt("pieRadius", 168)
+    fun setPieRadius(ctx: Context, v: Int) = prefs(ctx).edit().putInt("pieRadius", v).apply()
+    fun circleSize(ctx: Context): Int = prefs(ctx).getInt("circleSize", 32)
+    fun setCircleSize(ctx: Context, v: Int) = prefs(ctx).edit().putInt("circleSize", v).apply()
+    fun haptic(ctx: Context): Boolean = prefs(ctx).getBoolean("haptic", true)
+    fun setHaptic(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("haptic", v).apply()
+    fun angleTolerance(ctx: Context): Int = prefs(ctx).getInt("angleTol", 35) // 百分比，斜滑寬容度
+    fun setAngleTolerance(ctx: Context, v: Int) = prefs(ctx).edit().putInt("angleTol", v).apply()
     fun setSensitivity(ctx: Context, v: Int) = prefs(ctx).edit().putInt("sensitivity", v).apply()
 
     fun defaultSlots() = mutableListOf(

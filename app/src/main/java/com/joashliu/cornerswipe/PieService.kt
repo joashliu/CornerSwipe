@@ -86,7 +86,8 @@ class PieService : Service() {
                         val inward = if (side == "right") -dx else dx
                         val threshold = dp(Prefs.sensitivity(this)).toFloat()
                         // 斜滑入：向內 + 向上都要夠，唔好同系統返回手勢（純橫滑）撞
-                        if (inward > threshold * 0.6f && -dy > threshold * 0.6f &&
+                        val tol = Prefs.angleTolerance(this) / 100f
+                        if (inward > threshold * tol && -dy > threshold * tol &&
                             hypot(inward, -dy) > threshold) {
                             triggered = true
                             activeCorner = side
@@ -112,7 +113,7 @@ class PieService : Service() {
             }
         }
         val params = WindowManager.LayoutParams(
-            dp(28), dp(120),
+            dp(Prefs.zoneWidth(this)), dp(Prefs.zoneHeight(this)),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -145,7 +146,7 @@ class PieService : Service() {
         pieView = null
     }
 
-    private fun vibrate() {
+    private fun vibrate() { if (!Prefs.haptic(this)) return
         try {
             val v = getSystemService(Vibrator::class.java)
             if (Build.VERSION.SDK_INT >= 26)
@@ -172,7 +173,7 @@ class PieService : Service() {
         private fun centers(): List<Pair<Float, Float>> {
             val cx = if (side == "right") width.toFloat() else 0f
             val cy = height.toFloat()
-            val radius = dp(168).toFloat()
+            val radius = dp(Prefs.pieRadius(context)).toFloat()
             val n = slots.size.coerceAtLeast(1)
             // 弧度範圍：由貼近底部到貼近側邊，避開正角落
             val start = Math.toRadians(12.0)
@@ -208,7 +209,7 @@ class PieService : Service() {
             val cs = centers()
             cs.forEachIndexed { i, (cx, cy) ->
                 val isSel = i == selected
-                val r = dp(if (isSel) 40 else 32).toFloat()
+                val base = Prefs.circleSize(context); val r = dp(if (isSel) base + 8 else base).toFloat()
                 circlePaint.color = if (isSel) Color.rgb(0, 122, 255) else Color.argb(235, 44, 44, 48)
                 canvas.drawCircle(cx, cy, r, circlePaint)
                 circlePaint.color = Color.argb(120, 255, 255, 255)

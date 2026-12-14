@@ -17,6 +17,9 @@ import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 
 class MainActivity : Activity() {
     private lateinit var root: LinearLayout
@@ -25,7 +28,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         slots = Prefs.slots(this)
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply { setBackgroundColor(Color.rgb(18,18,22)) }
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 64, 48, 64)
@@ -40,15 +43,58 @@ class MainActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun title(text: String, size: Float = 26f) = TextView(this).apply {
-        this.text = text; textSize = size; setTextColor(0xFF111111.toInt()); isFakeBoldTextSafe()
+        this.text = text; textSize = size; setTextColor(Color.WHITE); isFakeBoldTextSafe()
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
     }
 
     private fun TextView.isFakeBoldTextSafe() { paint.isFakeBoldText = true }
 
     private fun note(text: String) = TextView(this).apply {
-        this.text = text; textSize = 14f; setTextColor(0xFF666666.toInt())
+        this.text = text; textSize = 14f; setTextColor(Color.rgb(170,170,180))
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }
+    }
+
+    private fun card(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = GradientDrawable().apply {
+            cornerRadius = dp(20).toFloat(); setColor(Color.rgb(32,32,40))
+        }
+        setPadding(dp(18), dp(16), dp(18), dp(16))
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) }
+    }
+
+    private fun styledButton(text: String, primary: Boolean = false): Button = Button(this).apply {
+        this.text = text; textSize = 15f; isAllCaps = false
+        setTextColor(Color.WHITE)
+        background = GradientDrawable().apply {
+            cornerRadius = dp(14).toFloat()
+            setColor(if (primary) Color.rgb(0,122,255) else Color.rgb(52,52,64))
+        }
+        layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) }
+    }
+
+    private fun sliderRow(label: String, min: Int, max: Int, value: Int, unit: String,
+                          onChange: (Int) -> Unit): LinearLayout {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val tv = TextView(this).apply {
+            text = "$label：$value$unit"; textSize = 15f; setTextColor(Color.WHITE)
+        }
+        box.addView(tv)
+        box.addView(SeekBar(this).apply {
+            this.max = max - min; progress = value - min
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                    tv.text = "$label：${p + min}$unit"; onChange(p + min)
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) { restartService() }
+            })
+        })
+        return box
+    }
+
+    private fun restartService() {
+        if (Prefs.enabled(this)) startForegroundService(Intent(this, PieService::class.java))
     }
 
     private fun render() {
@@ -59,7 +105,7 @@ class MainActivity : Activity() {
         // 權限
         val hasOverlay = Settings.canDrawOverlays(this)
         root.addView(title("1. 懸浮窗權限", 18f))
-        root.addView(Button(this).apply {
+        root.addView(styledButton("").apply {
             text = if (hasOverlay) "已授權 ✓" else "去授權「顯示喺其他 App 上層」"
             isEnabled = !hasOverlay
             setOnClickListener {
@@ -89,7 +135,7 @@ class MainActivity : Activity() {
         root.addView(title("3. 觸發角", 18f))
         val corners = listOf("right" to "右下角向左上滑", "left" to "左下角向右上滑", "both" to "兩邊都得")
         corners.forEach { (value, label) ->
-            root.addView(Button(this).apply {
+            root.addView(styledButton("").apply {
                 text = (if (Prefs.corner(this@MainActivity) == value) "● " else "○ ") + label
                 setOnClickListener {
                     Prefs.setCorner(this@MainActivity, value)
@@ -104,7 +150,7 @@ class MainActivity : Activity() {
         root.addView(title("4. 靈敏度（滑幾遠觸發）", 18f))
         val sensLabel = note("而家：${Prefs.sensitivity(this)}dp（細啲靈敏啲，大啲冇咁易誤觸）")
         root.addView(SeekBar(this).apply {
-            max = 80; progress = Prefs.sensitivity(this@MainActivity) - 24
+            max = 76; progress = Prefs.sensitivity(this@MainActivity) - 24
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                     Prefs.setSensitivity(this@MainActivity, p + 24)
@@ -116,10 +162,26 @@ class MainActivity : Activity() {
         })
         root.addView(sensLabel)
 
+        // 感應區同 pie 外觀
+        root.addView(title("5. 感應區同 Pie 設定", 18f))
+        val cardBox = card()
+        cardBox.addView(sliderRow("感應區闊度", 16, 72, Prefs.zoneWidth(this), "dp") { Prefs.setZoneWidth(this, it) })
+        cardBox.addView(sliderRow("感應區高度", 80, 360, Prefs.zoneHeight(this), "dp") { Prefs.setZoneHeight(this, it) })
+        cardBox.addView(sliderRow("斜滑寬容度", 10, 70, Prefs.angleTolerance(this), "%") { Prefs.setAngleTolerance(this, it) })
+        cardBox.addView(sliderRow("Pie 半徑", 120, 240, Prefs.pieRadius(this), "dp") { Prefs.setPieRadius(this, it) })
+        cardBox.addView(sliderRow("圓圈大細", 24, 48, Prefs.circleSize(this), "dp") { Prefs.setCircleSize(this, it) })
+        cardBox.addView(Switch(this).apply {
+            text = "觸發震動"; textSize = 15f; setTextColor(Color.WHITE)
+            isChecked = Prefs.haptic(this@MainActivity)
+            setOnCheckedChangeListener { _, on -> Prefs.setHaptic(this@MainActivity, on) }
+        })
+        root.addView(cardBox)
+        root.addView(note("滑唔出嚟就：感應區闊度／高度調大、靈敏度調細、斜滑寬容度調細。"))
+
         // Pie 格設定
-        root.addView(title("5. Pie 功能格（撳入去改）", 18f))
+        root.addView(title("6. Pie 功能格（撳入去改）", 18f))
         slots.forEachIndexed { i, slot ->
-            root.addView(Button(this).apply {
+            root.addView(styledButton("").apply {
                 text = "第 ${i + 1} 格：${slot.label}（${Prefs.TYPE_NAMES[slot.type] ?: slot.type}）"
                 setOnClickListener { editSlot(i) }
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
@@ -127,7 +189,7 @@ class MainActivity : Activity() {
         }
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(Button(this@MainActivity).apply {
+            addView(styledButton("").apply {
                 text = "＋ 加一格"
                 setOnClickListener {
                     if (slots.size >= 8) Toast.makeText(this@MainActivity, "最多 8 格", Toast.LENGTH_SHORT).show()
@@ -135,7 +197,7 @@ class MainActivity : Activity() {
                 }
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             })
-            addView(Button(this@MainActivity).apply {
+            addView(styledButton("").apply {
                 text = "－ 減一格"
                 setOnClickListener {
                     if (slots.size <= 2) Toast.makeText(this@MainActivity, "最少 2 格", Toast.LENGTH_SHORT).show()
