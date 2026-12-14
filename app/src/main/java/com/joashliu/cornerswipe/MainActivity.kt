@@ -167,7 +167,7 @@ class MainActivity : Activity() {
         root.addView(title("2. 服務開關", 18f))
         root.addView(Switch(this).apply {
             text = "啟用角落側滑"
-            textSize = 16f
+            textSize = 16f; setTextColor(fg())
             isChecked = Prefs.enabled(this@MainActivity)
             setOnCheckedChangeListener { _, on ->
                 if (on && !Settings.canDrawOverlays(this@MainActivity)) {
@@ -282,9 +282,61 @@ showPreview()
     private fun editSlot(index: Int) {
         val slot = slots[index]
         val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(56, 32, 56, 8)
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(20), dp(22), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(24).toFloat(); setColor(cardBg())
+            }
         }
-        val labelInput = EditText(this).apply { setText(slot.label); hint = "顯示名" }
+        // Icon 預覽：圓圈入面顯示而家揀咗嘅 icon
+        val iconPreview = android.widget.ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(84), dp(84)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(6)
+            }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (dark) Color.rgb(44,44,48) else Color.rgb(220,227,238))
+            }
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        }
+        val iconEmoji = TextView(this).apply {
+            textSize = 40f; gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(84), dp(84)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(6)
+            }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (dark) Color.rgb(44,44,48) else Color.rgb(220,227,238))
+            }
+        }
+        fun refreshIconPreview(icon: String, type: String, value: String) {
+            val pkg = when {
+                icon.startsWith("app:") -> icon.removePrefix("app:")
+                icon.isBlank() && type == Prefs.TYPE_APP -> value
+                icon.isBlank() && (type == Prefs.TYPE_VOICE || type == Prefs.TYPE_QUICK) -> "com.example.hello"
+                else -> null
+            }
+            val emoji = when {
+                icon.startsWith("emoji:") -> icon.removePrefix("emoji:")
+                icon.isBlank() && type == Prefs.TYPE_WEB -> "🌐"
+                else -> null
+            }
+            if (pkg != null) {
+                try {
+                    iconPreview.setImageDrawable(packageManager.getApplicationIcon(pkg))
+                    iconPreview.visibility = android.view.View.VISIBLE
+                    iconEmoji.visibility = android.view.View.GONE
+                    return
+                } catch (e: Exception) {}
+            }
+            iconEmoji.text = emoji ?: "⚡"
+            iconEmoji.visibility = android.view.View.VISIBLE
+            iconPreview.visibility = android.view.View.GONE
+        }
+        layout.addView(iconPreview)
+        layout.addView(iconEmoji)
+        val labelInput = EditText(this).apply { setText(slot.label); hint = "顯示名"; setTextColor(fg()); setHintTextColor(sub()) }
         val types = Prefs.TYPE_NAMES.keys.toList()
         val typeSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
@@ -292,13 +344,13 @@ showPreview()
             setSelection(types.indexOf(slot.type).coerceAtLeast(0))
         }
         val valueInput = EditText(this).apply {
-            setText(slot.value); hint = "網址 / App package / deep link"
+            setText(slot.value); hint = "網址 / App package / deep link"; setTextColor(fg()); setHintTextColor(sub())
         }
-        layout.addView(TextView(this).apply { text = "顯示名" })
+        layout.addView(TextView(this).apply { text = "顯示名"; setTextColor(fg()) })
         layout.addView(labelInput)
-        layout.addView(TextView(this).apply { text = "功能類型" })
+        layout.addView(TextView(this).apply { text = "功能類型"; setTextColor(fg()) })
         layout.addView(typeSpinner)
-        layout.addView(TextView(this).apply { text = "目標" })
+        layout.addView(TextView(this).apply { text = "目標"; setTextColor(fg()) })
         layout.addView(valueInput)
         var chosenIcon = slot.icon
         val iconBtn = Button(this).apply {
@@ -313,13 +365,14 @@ showPreview()
                 AlertDialog.Builder(this@MainActivity).setTitle("揀圖標")
                     .setItems(opts.toTypedArray()) { _, which ->
                         when (which) {
-                            0 -> { chosenIcon = ""; text = "圖標：自動（App icon／網頁 icon）" }
-                            1 -> pickApp { pkg, name -> chosenIcon = "app:" + pkg; text = "圖標：" + name }
-                            else -> { chosenIcon = "emoji:" + emojis[which - 2]; text = "圖標：" + emojis[which - 2] }
+                            0 -> { chosenIcon = ""; text = "圖標：自動（App icon／網頁 icon）"; refreshIconPreview(chosenIcon, types[typeSpinner.selectedItemPosition], valueInput.text.toString()) }
+                            1 -> pickApp { pkg, name -> chosenIcon = "app:" + pkg; text = "圖標：" + name; refreshIconPreview(chosenIcon, slot.type, slot.value) }
+                            else -> { chosenIcon = "emoji:" + emojis[which - 2]; text = "圖標：" + emojis[which - 2]; refreshIconPreview(chosenIcon, slot.type, slot.value) }
                         }
                     }.show()
             }
         }
+        refreshIconPreview(chosenIcon, slot.type, slot.value)
         layout.addView(iconBtn)
         layout.addView(Button(this).apply {
             text = "揀 App（自動填 package）"
