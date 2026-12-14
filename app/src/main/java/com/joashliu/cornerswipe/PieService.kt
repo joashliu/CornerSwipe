@@ -314,7 +314,7 @@ class PieService : Service() {
     inner class PieView(ctx: Context, private val side: String, private val slots: List<Slot>) : View(ctx) {
         private var touchX = 0f; private var touchY = 0f
         private var selected = -1
-        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(90, 0, 0, 0) }
+        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(40, 0, 0, 0) }
         private val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE; textAlign = Paint.Align.CENTER
@@ -370,10 +370,10 @@ class PieService : Service() {
             cs.forEachIndexed { i, (cx, cy) ->
                 val isSel = i == selected
                 val base = Prefs.circleSize(context); val r = dp(if (isSel) base + 8 else base).toFloat()
-                circlePaint.color = if (isSel) Color.rgb(0, 122, 255) else Color.rgb(44, 44, 48)
+                circlePaint.color = if (isSel) Color.rgb(0, 122, 255) else Color.BLACK
                 canvas.drawCircle(cx, cy, r, circlePaint)
-                circlePaint.color = Color.argb(120, 255, 255, 255)
-                circlePaint.style = Paint.Style.STROKE; circlePaint.strokeWidth = dp(1).toFloat()
+                circlePaint.color = Color.WHITE
+                circlePaint.style = Paint.Style.STROKE; circlePaint.strokeWidth = dp(2).toFloat()
                 canvas.drawCircle(cx, cy, r, circlePaint)
                 circlePaint.style = Paint.Style.FILL
                 val icon = slotIcon(slots[i]) { invalidate() }
