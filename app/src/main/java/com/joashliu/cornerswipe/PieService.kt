@@ -317,7 +317,7 @@ class PieService : Service() {
     inner class PieView(ctx: Context, private val side: String, private val slots: List<Slot>) : View(ctx) {
         private var touchX = 0f; private var touchY = 0f
         private var selected = -1
-        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(40, 0, 0, 0) }
+        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.TRANSPARENT }
         private val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE; textAlign = Paint.Align.CENTER
