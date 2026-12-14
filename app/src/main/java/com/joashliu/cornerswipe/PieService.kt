@@ -268,10 +268,15 @@ class PieService : Service() {
         params.gravity = Gravity.BOTTOM or if (side == "right") Gravity.END else Gravity.START
         // 觸發區內排除系統返回手勢，優先俾呢個 App
         if (Build.VERSION.SDK_INT >= 29) {
-            zone.post {
+            val applyExclusion = {
                 zone.systemGestureExclusionRects = listOf(
                     android.graphics.Rect(0, 0, zone.width, zone.height))
             }
+            zone.post { applyExclusion() }
+            zone.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: android.view.View) { v.post { applyExclusion() } }
+                override fun onViewDetachedFromWindow(v: android.view.View) {}
+            })
         }
         try { wm.addView(zone, params); zones.add(zone) } catch (e: Exception) {}
     }
