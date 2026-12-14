@@ -113,12 +113,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, "未授權懸浮窗", Toast.LENGTH_SHORT).show(); return
         }
         startForegroundService(Intent(this, PieService::class.java).putExtra("preview", true))
-        previewHide?.let { handler.removeCallbacks(it) }
-        val r = Runnable {
-            startForegroundService(Intent(this, PieService::class.java).putExtra("preview", false))
-        }
-        previewHide = r
-        handler.postDelayed(r, 5000)
+        previewHide?.let { handler.removeCallbacks(it) } // 持續顯示，唔限時
     }
 
     private fun render() {
@@ -211,7 +206,7 @@ class MainActivity : Activity() {
         cardBox.addView(sliderRow("斜滑寬容度", 10, 70, Prefs.angleTolerance(this), "%") { Prefs.setAngleTolerance(this, it) })
         cardBox.addView(sliderRow("Pie 半徑", 120, 240, Prefs.pieRadius(this), "dp") { Prefs.setPieRadius(this, it) })
         cardBox.addView(sliderRow("圓圈大細", 24, 48, Prefs.circleSize(this), "dp") { Prefs.setCircleSize(this, it) })
-        cardBox.addView(styledButton("顯示觸發區域預覽（5 秒）").apply {
+        cardBox.addView(styledButton("顯示觸發區域預覽").apply {
             setOnClickListener {
 showPreview()
             }

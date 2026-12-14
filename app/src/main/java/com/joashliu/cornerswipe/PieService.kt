@@ -30,6 +30,14 @@ class PieService : Service() {
     private var previewOn = false
     private var pieView: PieView? = null
     private var activeCorner = "right" // 觸發嗰邊
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var watchdog: Runnable? = null
+    private fun armWatchdog() {
+        watchdog?.let { handler.removeCallbacks(it) }
+        val r = Runnable { hidePie() } // 2.5 秒冇郁／收唔到放手事件就強制消失，永不卡住
+        watchdog = r
+        handler.postDelayed(r, 2500)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -41,7 +49,8 @@ class PieService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // 設定改咗就重建感應區
+        if (intent?.hasExtra("preview") == true)
+            previewOn = intent.getBooleanExtra("preview", false)
         removeZones(); addZones()
         return START_STICKY
     }
@@ -76,7 +85,19 @@ class PieService : Service() {
 
     /** 角落透明感應區：只認斜滑入嚟，普通撳掣唔做嘢 */
     private fun addZone(side: String) {
-        val zone = View(this)
+        val zone = android.widget.TextView(this).apply {
+            if (previewOn) {
+                text = "觸發\n區域"
+                textSize = 12f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(12).toFloat()
+                    setColor(Color.argb(150, 0, 122, 255))
+                    setStroke(dp(2), Color.argb(255, 0, 122, 255))
+                }
+            }
+        }
         var downX = 0f; var downY = 0f; var triggered = false
         zone.setOnTouchListener { _, ev ->
             when (ev.actionMasked) {
@@ -99,11 +120,11 @@ class PieService : Service() {
                             showPie(ev.rawX, ev.rawY)
                         }
                     } else {
-                        pieView?.updateTouch(ev.rawX, ev.rawY)
+                        pieView?.updateTouch(ev.rawX, ev.rawY); armWatchdog()
                     }
                     true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_OUTSIDE -> {
                     if (triggered) {
                         val slot = pieView?.selectedSlot()
                         hidePie()
@@ -143,10 +164,12 @@ class PieService : Service() {
         )
         pieView = view
         try { wm.addView(view, params) } catch (e: Exception) {}
+        armWatchdog()
         view.updateTouch(x, y)
     }
 
     private fun hidePie() {
+        watchdog?.let { handler.removeCallbacks(it) }; watchdog = null
         pieView?.let { try { wm.removeView(it) } catch (e: Exception) {} }
         pieView = null
     }
