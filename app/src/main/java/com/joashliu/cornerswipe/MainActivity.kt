@@ -247,6 +247,8 @@ class MainActivity : Activity() {
         cardBox.addView(sliderRow("斜滑寬容度", 10, 70, Prefs.angleTolerance(this), "%") { Prefs.setAngleTolerance(this, it) })
         cardBox.addView(sliderRow("Pie 半徑", 120, 240, Prefs.pieRadius(this), "dp") { Prefs.setPieRadius(this, it) })
         cardBox.addView(sliderRow("圓圈大細", 24, 48, Prefs.circleSize(this), "dp") { Prefs.setCircleSize(this, it) })
+        cardBox.addView(sliderRow("Pie 層數", 1, 3, Prefs.layerCount(this), "層") { Prefs.setLayerCount(this, it) })
+        cardBox.addView(sliderRow("每層數量", 2, 8, Prefs.perLayer(this), "個") { Prefs.setPerLayer(this, it) })
         cardBox.addView(styledButton("顯示觸發區域預覽").apply {
             setOnClickListener {
 showPreview()
@@ -279,7 +281,7 @@ showPreview()
             addView(styledButton("").apply {
                 text = "＋ 加一格"
                 setOnClickListener {
-                    if (slots.size >= 8) Toast.makeText(this@MainActivity, "最多 8 格", Toast.LENGTH_SHORT).show()
+                    if (slots.size >= Prefs.layerCount(this@MainActivity) * Prefs.perLayer(this@MainActivity)) Toast.makeText(this@MainActivity, "已達層數×每層數量上限", Toast.LENGTH_SHORT).show()
                     else { slots.add(Slot("新功能", Prefs.TYPE_WEB, "https://")); saveAndRender() }
                 }
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)

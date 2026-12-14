@@ -333,14 +333,19 @@ class PieService : Service() {
         private fun centers(): List<Pair<Float, Float>> {
             val cx = if (side == "right") width.toFloat() else 0f
             val cy = height.toFloat()
-            val radius = dp(Prefs.pieRadius(context) + 28).toFloat() // pie 升高少少
-            val n = slots.size.coerceAtLeast(1)
-            // 弧度範圍：由貼近底部到貼近側邊，避開正角落
+            val baseRadius = dp(Prefs.pieRadius(context) + 28).toFloat()
+            val perLayer = Prefs.perLayer(context).coerceAtLeast(1)
+            val layers = Prefs.layerCount(context).coerceAtLeast(1)
+            val layerGap = dp(Prefs.circleSize(context) * 2 + 18).toFloat()
             val start = Math.toRadians(20.0)
             val end = Math.toRadians(84.0)
-            return (0 until n).map { i ->
-                val t = if (n == 1) 0.5 else i.toDouble() / (n - 1)
+            return slots.indices.map { i ->
+                val layer = (i / perLayer).coerceAtMost(layers - 1)
+                val idxInLayer = i % perLayer
+                val countInLayer = minOf(perLayer, slots.size - layer * perLayer).coerceAtLeast(1)
+                val t = if (countInLayer == 1) 0.5 else idxInLayer.toDouble() / (countInLayer - 1)
                 val ang = start + (end - start) * t
+                val radius = baseRadius + layer * layerGap
                 val x = cx + (if (side == "right") -1 else 1) * (cos(ang) * radius).toFloat()
                 val y = cy - (sin(ang) * radius).toFloat()
                 x to y
