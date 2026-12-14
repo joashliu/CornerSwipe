@@ -45,6 +45,9 @@ class PieService : Service() {
         super.onCreate()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         startForeground(1, notification())
+        registerReceiver(previewReceiver,
+            android.content.IntentFilter("com.joashliu.cornerswipe.PREVIEW"),
+            RECEIVER_NOT_EXPORTED)
         addZones()
     }
 
@@ -55,7 +58,15 @@ class PieService : Service() {
         return START_STICKY
     }
 
+    private val previewReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            previewOn = i?.getBooleanExtra("preview", false) ?: false
+            removeZones(); addZones()
+        }
+    }
+
     override fun onDestroy() {
+        try { unregisterReceiver(previewReceiver) } catch (e: Exception) {}
         removeZones(); hidePie()
         super.onDestroy()
     }
