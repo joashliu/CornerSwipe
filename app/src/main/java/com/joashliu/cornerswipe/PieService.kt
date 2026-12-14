@@ -33,6 +33,43 @@ class PieService : Service() {
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var watchdog: Runnable? = null
     private var previewExpiry: Runnable? = null
+    private val iconCache = mutableMapOf<String, android.graphics.Bitmap?>()
+
+    private fun slotIcon(slot: Slot, onReady: () -> Unit): android.graphics.Bitmap? {
+        val key = slot.type + "|" + slot.value
+        if (iconCache.containsKey(key)) return iconCache[key]
+        iconCache[key] = null
+        Thread {
+            val bmp = try {
+                when (slot.type) {
+                    Prefs.TYPE_APP -> drawableToBitmap(
+                        packageManager.getApplicationIcon(slot.value))
+                    Prefs.TYPE_VOICE, Prefs.TYPE_QUICK -> try {
+                        drawableToBitmap(packageManager.getApplicationIcon("com.example.hello"))
+                    } catch (e: Exception) { null }
+                    Prefs.TYPE_WEB -> {
+                        val host = android.net.Uri.parse(
+                            if (slot.value.startsWith("http")) slot.value else "https://" + slot.value).host
+                        val url = java.net.URL(
+                            "https://www.google.com/s2/favicons?domain=$host&sz=128")
+                        android.graphics.BitmapFactory.decodeStream(url.openStream())
+                    }
+                    else -> null
+                }
+            } catch (e: Exception) { null }
+            iconCache[key] = bmp
+            handler.post { onReady() }
+        }.start()
+        return null
+    }
+
+    private fun drawableToBitmap(d: android.graphics.drawable.Drawable): android.graphics.Bitmap {
+        val size = dp(96)
+        val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        d.setBounds(0, 0, size, size); d.draw(c)
+        return bmp
+    }
     private fun armWatchdog() {
         watchdog?.let { handler.removeCallbacks(it) }
         val r = Runnable { hidePie() } // 2.5 秒冇郁／收唔到放手事件就強制消失，永不卡住
@@ -220,11 +257,11 @@ class PieService : Service() {
         private fun centers(): List<Pair<Float, Float>> {
             val cx = if (side == "right") width.toFloat() else 0f
             val cy = height.toFloat()
-            val radius = dp(Prefs.pieRadius(context)).toFloat()
+            val radius = dp(Prefs.pieRadius(context) + 28).toFloat() // pie 升高少少
             val n = slots.size.coerceAtLeast(1)
             // 弧度範圍：由貼近底部到貼近側邊，避開正角落
-            val start = Math.toRadians(12.0)
-            val end = Math.toRadians(78.0)
+            val start = Math.toRadians(20.0)
+            val end = Math.toRadians(84.0)
             return (0 until n).map { i ->
                 val t = if (n == 1) 0.5 else i.toDouble() / (n - 1)
                 val ang = start + (end - start) * t
@@ -263,9 +300,37 @@ class PieService : Service() {
                 circlePaint.style = Paint.Style.STROKE; circlePaint.strokeWidth = dp(1).toFloat()
                 canvas.drawCircle(cx, cy, r, circlePaint)
                 circlePaint.style = Paint.Style.FILL
-                val label = slots[i].label
-                canvas.drawText(label.take(2), cx, cy + textPaint.textSize / 3, textPaint)
-                if (isSel) canvas.drawText(label, cx, cy - r - dp(12), labelPaint)
+                val icon = slotIcon(slots[i]) { invalidate() }
+                if (icon != null) {
+                    val ir = r * 0.72f
+                    canvas.drawBitmap(icon, null,
+                        android.graphics.RectF(cx - ir, cy - ir, cx + ir, cy + ir),
+                        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                } else {
+                    // 未載入到 icon 先用符號頂住，唔顯示文字
+                    val glyph = when (slots[i].type) {
+                        Prefs.TYPE_VOICE -> "🎙"
+                        Prefs.TYPE_QUICK -> "⌨"
+                        Prefs.TYPE_WEB -> "🌐"
+                        Prefs.TYPE_APP -> "▦"
+                        else -> "⚡"
+                    }
+                    canvas.drawText(glyph, cx, cy + textPaint.textSize / 3, textPaint)
+                }
+            }
+            // 手指停喺 icon 上面，附近顯示項目名稱
+            if (selected >= 0) {
+                val (cx, cy) = cs[selected]
+                val name = slots[selected].label
+                val tw = labelPaint.measureText(name)
+                val pad = dp(14).toFloat()
+                val ly = cy - dp(Prefs.circleSize(context) + 8) - dp(26)
+                val lx = cx.coerceIn(tw / 2 + pad, width - tw / 2 - pad)
+                circlePaint.color = Color.argb(230, 28, 28, 32)
+                canvas.drawRoundRect(
+                    android.graphics.RectF(lx - tw / 2 - pad, ly - dp(20), lx + tw / 2 + pad, ly + dp(12)),
+                    dp(16).toFloat(), dp(16).toFloat(), circlePaint)
+                canvas.drawText(name, lx, ly, labelPaint)
             }
             // 手指位置小圓點
             circlePaint.color = Color.argb(160, 255, 255, 255)
